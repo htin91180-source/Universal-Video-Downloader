@@ -53,34 +53,189 @@ jobs:
           grep -Eo 'youtube.{0,180}|/api/downloader/youtube.{0,180}' /tmp/youtube-api-docs.html | head -n 12 || true
           echo '=== End diagnostic ==='
 
-      - name: Fix TikTok and YouTube API routes
+      - name: Add on-device yt-dlp support and preserve other platform routes
         working-directory: android-project
         run: |
           python3 - <<'PY'
           from pathlib import Path
+
+          # Add the maintained Android yt-dlp wrapper and FFmpeg runtime.
+          p = Path("gradle/libs.versions.toml")
+          s = p.read_text()
+          s = s.replace('compose-icons = "1.1.1"', 'compose-icons = "1.1.1"\nyoutubedl-android = "0.18.1"')
+          s = s.replace('[libraries]\n', '[libraries]\nyoutubedl-android = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "youtubedl-android" }\nyoutubedl-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", version.ref = "youtubedl-android" }\n')
+          p.write_text(s)
+
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace('dependencies {', 'dependencies {\n    implementation(libs.youtubedl.android)\n    implementation(libs.youtubedl.ffmpeg)')
+          p.write_text(s)
+
+          # Initialize yt-dlp/FFmpeg once when the app starts.
+          p = Path("app/src/main/kotlin/com/btch/dls/MainActivity.kt")
+          s = p.read_text()
+          s = s.replace('import com.btch.dls.ui.MainScreen', 'import com.btch.dls.ui.MainScreen\nimport com.yausername.youtubedl_android.YoutubeDL\nimport com.yausername.ffmpeg.FFmpeg')
+          s = s.replace('        setContent {', '        try {\n            YoutubeDL.getInstance().init(applicationContext)\n            FFmpeg.getInstance().init(applicationContext)\n        } catch (e: Exception) {\n            android.util.Log.e("VideoDownloader", "yt-dlp initialization failed", e)\n        }\n        setContent {')
+          p.write_text(s)
+
           p = Path("app/src/main/kotlin/com/btch/dls/ui/MainScreen.kt")
           s = p.read_text()
-          old = "result = api.raw(selectedPlatform, targetUrl)"
-          new = """val apiEndpoint = when (selectedPlatform) {
+          s = s.replace('import android.content.ClipboardManager', 'import android.content.ClipboardManager\nimport android.content.ContentValues\nimport android.provider.MediaStore\nimport java.io.File\nimport java.io.FileInputStream\nimport com.yausername.youtubedl_android.YoutubeDL\nimport com.yausername.youtubedl_android.YoutubeDLRequest')
+          # Direct YouTube download card: download on-device, then publish into public Downloads.
+          anchor = '@Composable\nprivate fun ContentField('
+          component = r'''
+          @Composable
+          private fun DirectYoutubeDownloadCard(url: String, context: Context) {
+              val scope = rememberCoroutineScope()
+              var busy by remember(url) { mutableStateOf(false) }
+              var progress by remember(url) { mutableFloatStateOf(0f) }
+              var status by remember(url) { mutableStateOf("Ready to download") }
+              var failure by remember(url) { mutableStateOf<String?>(null) }
+
+              Card(
+                  modifier = Modifier.fillMaxWidth(),
+                  colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)),
+                  shape = RoundedCornerShape(12.dp)
+              ) {
+                  Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      Text("YouTube video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                      Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                      Text(status, style = MaterialTheme.typography.bodySmall)
+                      if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                      failure?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                      Button(
+                          onClick = {
+                              if (busy) return@Button
+                              busy = true
+                              failure = null
+                              progress = 0f
+                              status = "Preparing YouTube download..."
+                              scope.launch {
+                                  try {
+                                      val savedPath = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                          val root = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "youtube")
+                                          if (!root.exists()) root.mkdirs()
+                                          val taskDir = File(root, "job_" + System.currentTimeMillis())
+                                          if (!taskDir.mkdirs()) throw IllegalStateException("Cannot create download folder")
+                                          val request = YoutubeDLRequest(url)
+                                          request.addOption("--no-mtime")
+                                          request.addOption("--no-playlist")
+                                          request.addOption("--newline")
+                                          request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
+                                          request.addOption("--merge-output-format", "mp4")
+                                          request.addOption("-o", File(taskDir, "%(title).120B.%(ext)s").absolutePath)
+                                          YoutubeDL.getInstance().execute(request, "youtube_" + taskDir.name) { pct, _, line ->
+                                              progress = (pct / 100f).coerceIn(0f, 1f)
+                                              status = line.take(140)
+                                          }
+                                          taskDir.listFiles()?.filter { it.isFile && it.length() > 0L }
+                                              ?.maxByOrNull { it.lastModified() }
+                                              ?: throw IllegalStateException("Download finished but no output file was found")
+                                      }
+                                      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                          val mime = when (savedPath.extension.lowercase()) {
+                                              "mp4", "m4v" -> "video/mp4"
+                                              "webm" -> "video/webm"
+                                              "mkv" -> "video/x-matroska"
+                                              else -> "application/octet-stream"
+                                          }
+                                          val values = ContentValues().apply {
+                                              put(MediaStore.Downloads.DISPLAY_NAME, savedPath.name)
+                                              put(MediaStore.Downloads.MIME_TYPE, mime)
+                                              put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Universal Video Downloader")
+                                              put(MediaStore.Downloads.IS_PENDING, 1)
+                                          }
+                                          val resolver = context.contentResolver
+                                          val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                              ?: throw IllegalStateException("Cannot create file in Downloads")
+                                          try {
+                                              resolver.openOutputStream(uri)?.use { output ->
+                                                  FileInputStream(savedPath).use { input -> input.copyTo(output) }
+                                              } ?: throw IllegalStateException("Cannot write downloaded file")
+                                              val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                                              resolver.update(uri, done, null, null)
+                                          } catch (e: Exception) {
+                                              resolver.delete(uri, null, null)
+                                              throw e
+                                          }
+                                      }
+                                      progress = 1f
+                                      status = "Download complete — saved to Downloads"
+                                  } catch (e: Exception) {
+                                      failure = e.message ?: "YouTube download failed"
+                                      status = "Download failed"
+                                  } finally {
+                                      busy = false
+                                  }
+                              }
+                          },
+                          enabled = !busy,
+                          modifier = Modifier.fillMaxWidth()
+                      ) {
+                          Text(if (busy) "Downloading..." else "Download video")
+                      }
+                  }
+              }
+          }
+
+          '''
+          if anchor not in s:
+              raise SystemExit("Could not find ContentField insertion point")
+          s = s.replace(anchor, component + anchor, 1)
+
+          # Keep the API for all other platforms. YouTube is handled locally by yt-dlp.
+          s = s.replace('    var error by remember { mutableStateOf<String?>(null) }', '    var error by remember { mutableStateOf<String?>(null) }\n    var directYoutubeUrl by remember { mutableStateOf<String?>(null) }')
+          s = s.replace('url = it; result = null; error = null', 'url = it; result = null; error = null; directYoutubeUrl = null')
+          s = s.replace('                                                result = null\n                                                error = null\n                                                expanded = false', '                                                result = null\n                                                error = null\n                                                directYoutubeUrl = null\n                                                expanded = false')
+          s = s.replace('                                            result = null\n                                            error = null', '                                            result = null\n                                            error = null\n                                            directYoutubeUrl = null')
+          s = s.replace('onClick = { url = ""; result = null; error = null }', 'onClick = { url = ""; result = null; error = null; directYoutubeUrl = null }')
+          needle = '                                            result = api.raw(selectedPlatform, targetUrl)'
+          replacement = '''                                            if (selectedPlatform == "youtube") {
+                                                  directYoutubeUrl = targetUrl
+                                                  return@launch
+                                              }
+                                              val apiEndpoint = when (selectedPlatform) {
                                                   "ttdl" -> "api/downloader/tiktok"
-                                                  "youtube" -> "api/downloader/youtube"
                                                   else -> selectedPlatform
                                               }
-                                              result = api.raw(apiEndpoint, targetUrl)"""
-          if s.count(old) != 1:
-              raise SystemExit(f"Expected one API call to patch, found {s.count(old)}")
-          s = s.replace(old, new)
-          # Support both documented TikTok response shapes: hdplay/music and video[]/audio[].
-          # Add support for both TikTok response formats without relying on indentation.
-          video_line = 'payload["video"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Video ${i+1}", el.asString()) }'
-          audio_line = 'payload["audio"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Audio ${i+1}", el.asString()) }'
-          if video_line not in s or audio_line not in s:
-              raise SystemExit("TikTok video/audio renderer lines not found")
-          s = s.replace(video_line, 'RenderRow("Video (HD)", payload["hdplay"]?.asString())\n            RenderRow("Audio", payload["music"]?.asString())\n            ' + video_line, 1)
-          # Keep YouTube's search-result follow-up on the documented API route too.
-          s = s.replace('result = api.raw("youtube", ytUrl)', 'result = api.raw("api/downloader/youtube", ytUrl)')
+                                              result = api.raw(apiEndpoint, targetUrl)'''
+          if s.count(needle) != 1:
+              raise SystemExit(f"Expected one main API call, found {s.count(needle)}")
+          s = s.replace(needle, replacement, 1)
+          s = s.replace('''                                            url = ytUrl
+                                            selectedPlatform = "youtube"
+                                            result = null
+                                            error = null
+                                            loading = true
+                                            scope.launch {
+                                                try { result = api.raw("youtube", ytUrl) }
+                                                catch (e: Exception) { error = e.message ?: "Failed to fetch data" }
+                                                finally { loading = false }
+                                            }''', '''                                            url = ytUrl
+                                            selectedPlatform = "youtube"
+                                            result = null
+                                            error = null
+                                            directYoutubeUrl = ytUrl''')
+          # Render local YouTube download controls independently of JSON/API responses.
+          marker = '                // Result section\n'
+          if marker not in s:
+              raise SystemExit("Result section marker not found")
+          s = s.replace(marker, '''                directYoutubeUrl?.let { ytUrl ->
+                    item(key = "direct_youtube_download") {
+                        DirectYoutubeDownloadCard(ytUrl, context)
+                    }
+                }
+
+                // Result section
+          ''', 1)
           p.write_text(s)
           PY
+
+      - name: Build APK
+        working-directory: android-project
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
 
       - name: Build APK
         working-directory: android-project
