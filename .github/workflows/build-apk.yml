@@ -126,7 +126,7 @@ jobs:
                                           request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
                                           request.addOption("--merge-output-format", "mp4")
                                           request.addOption("-o", File(taskDir, "%(title).120B.%(ext)s").absolutePath)
-                                          YoutubeDL.getInstance().execute(request) { pct, eta ->
+                                          YoutubeDL.getInstance().execute(request) { pct, eta, _ ->
                                               progress = (pct / 100f).coerceIn(0f, 1f)
                                               status = "Downloading... ETA " + eta + " sec"
                                           }
