@@ -73,6 +73,15 @@ jobs:
           s = s.replace('versionName = "1.2.1"', 'versionName = "1.2.1"\n        ndk {\n            abiFilters += listOf("arm64-v8a")\n        }')
           p.write_text(s)
 
+          # Native executables must be extracted for the yt-dlp runtime.
+          p = Path("app/src/main/AndroidManifest.xml")
+          s = p.read_text().replace('<application', '<application android:extractNativeLibs="true"', 1)
+          p.write_text(s)
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace('android {', 'android {\n    packaging { jniLibs { useLegacyPackaging = true } }', 1)
+          p.write_text(s)
+
           # Initialize yt-dlp/FFmpeg once when the app starts.
           p = Path("app/src/main/kotlin/com/btch/dls/MainActivity.kt")
           s = p.read_text()
@@ -115,6 +124,8 @@ jobs:
                               scope.launch {
                                   try {
                                       val savedPath = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                          YoutubeDL.getInstance().init(context.applicationContext)
+                                          com.yausername.ffmpeg.FFmpeg.getInstance().init(context.applicationContext)
                                           val root = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "youtube")
                                           if (!root.exists()) root.mkdirs()
                                           val taskDir = File(root, "job_" + System.currentTimeMillis())
