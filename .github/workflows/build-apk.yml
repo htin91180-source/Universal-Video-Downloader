@@ -188,8 +188,8 @@ jobs:
           audio_line = '            payload["audio"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Audio ${i+1}", el.asString()) }'
           if video_line not in s or audio_line not in s:
               raise SystemExit("TikTok result renderer not found")
-          s = s.replace(video_line, '            RenderRow("Video (HD)", payload["hdplay"]?.asString())\\n' + video_line, 1)
-          s = s.replace(audio_line, '            RenderRow("Audio", payload["music"]?.asString())\\n' + audio_line, 1)
+          s = s.replace(video_line, '            RenderRow("Video (HD)", payload["hdplay"]?.asString())\n' + video_line, 1)
+          s = s.replace(audio_line, '            RenderRow("Audio", payload["music"]?.asString())\n' + audio_line, 1)
 
           # Keep the API for all other platforms. YouTube is handled locally by yt-dlp.
           s = s.replace('    var error by remember { mutableStateOf<String?>(null) }', '    var error by remember { mutableStateOf<String?>(null) }\n    var directYoutubeUrl by remember { mutableStateOf<String?>(null) }')
