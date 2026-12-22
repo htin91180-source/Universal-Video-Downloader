@@ -31,13 +31,26 @@ jobs:
         run: |
           sed -i 's/<string name="app_name">btch-dl<\/string>/<string name="app_name">Universal Video Downloader<\/string>/' app/src/main/res/values/strings.xml
 
-      - name: Diagnose YouTube API with the user's test link
+      - name: Diagnose YouTube API URL variants
         run: |
           set +e
-          TEST_URL='https://youtu.be/F6xgrBVjHrc?si=EWyqAYgIf14RfkoS'
-          echo '=== YouTube API diagnostic ==='
-          curl -sS -L --max-time 45 -w '\nHTTP_STATUS:%{http_code}\n' --get 'https://backend1.tioo.eu.org/api/downloader/youtube' --data-urlencode "url=${TEST_URL}" | head -c 20000
-          echo
+          API='https://backend1.tioo.eu.org/api/downloader/youtube'
+          URLS=(
+            'https://youtu.be/F6xgrBVjHrc?si=EWyqAYgIf14RfkoS'
+            'https://www.youtube.com/watch?v=F6xgrBVjHrc'
+            'https://www.youtube.com/embed/F6xgrBVjHrc'
+            'https://www.youtube.com/shorts/F6xgrBVjHrc'
+          )
+          echo '=== YouTube API variant diagnostic ==='
+          for TEST_URL in "${URLS[@]}"; do
+            echo
+            echo "--- TEST_URL: ${TEST_URL} ---"
+            curl -sS -L --max-time 40 -w '\nHTTP_STATUS:%{http_code} CONTENT_TYPE:%{content_type}\n' --get "${API}" --data-urlencode "url=${TEST_URL}"
+            echo
+          done
+          echo '=== API docs availability ==='
+          curl -sS -L --max-time 25 -o /tmp/youtube-api-docs.html -w 'DOCS_HTTP_STATUS:%{http_code} CONTENT_TYPE:%{content_type}\n' 'https://backend1.tioo.eu.org/docs/api-reference'
+          grep -Eo 'youtube.{0,180}|/api/downloader/youtube.{0,180}' /tmp/youtube-api-docs.html | head -n 12 || true
           echo '=== End diagnostic ==='
 
       - name: Fix TikTok and YouTube API routes
