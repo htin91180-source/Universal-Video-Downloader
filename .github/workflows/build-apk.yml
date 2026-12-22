@@ -31,6 +31,15 @@ jobs:
         run: |
           sed -i 's/<string name="app_name">btch-dl<\/string>/<string name="app_name">Universal Video Downloader<\/string>/' app/src/main/res/values/strings.xml
 
+      - name: Diagnose YouTube API with the user's test link
+        run: |
+          set +e
+          TEST_URL='https://youtu.be/F6xgrBVjHrc?si=EWyqAYgIf14RfkoS'
+          echo '=== YouTube API diagnostic ==='
+          curl -sS -L --max-time 45 -w '\nHTTP_STATUS:%{http_code}\n' --get 'https://backend1.tioo.eu.org/api/downloader/youtube' --data-urlencode "url=${TEST_URL}" | head -c 20000
+          echo
+          echo '=== End diagnostic ==='
+
       - name: Fix TikTok and YouTube API routes
         working-directory: android-project
         run: |
