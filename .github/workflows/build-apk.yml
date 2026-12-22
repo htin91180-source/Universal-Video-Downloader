@@ -68,6 +68,14 @@ jobs:
 
           p = Path("app/build.gradle.kts")
           s = p.read_text()
+          # Keep only the 64-bit ARM runtime used by modern Android phones.
+          # yt-dlp's bundled Python and FFmpeg libraries are large for each ABI.
+          s = s.replace('''        versionName = "1.2.1"
+    }''', '''        versionName = "1.2.1"
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }''')
           s = s.replace('dependencies {', 'dependencies {\n    implementation(libs.youtubedl.android)\n    implementation(libs.youtubedl.ffmpeg)')
           p.write_text(s)
 
