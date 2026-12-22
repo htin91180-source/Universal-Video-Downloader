@@ -129,7 +129,7 @@ jobs:
                                           try {
                                               YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
                                           } catch (e: Exception) {
-                                              throw IllegalStateException("yt-dlp update failed: " + (e.message ?: "network error"), e)
+                                              android.util.Log.w("VideoDownloader", "yt-dlp update unavailable; continuing with installed version", e)
                                           }
                                           val root = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "youtube")
                                           if (!root.exists()) root.mkdirs()
