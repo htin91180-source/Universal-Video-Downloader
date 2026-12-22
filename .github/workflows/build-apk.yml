@@ -49,15 +49,12 @@ jobs:
               raise SystemExit(f"Expected one API call to patch, found {s.count(old)}")
           s = s.replace(old, new)
           # Support both documented TikTok response shapes: hdplay/music and video[]/audio[].
-          old_tiktok = '''            payload["video"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Video ${i+1}", el.asString()) }
-            payload["audio"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Audio ${i+1}", el.asString()) }'''
-          new_tiktok = '''            RenderRow("Video (HD)", payload["hdplay"]?.asString())
-            RenderRow("Audio", payload["music"]?.asString())
-            payload["video"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Video ${i+1}", el.asString()) }
-            payload["audio"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Audio ${i+1}", el.asString()) }'''
-          if old_tiktok not in s:
-              raise SystemExit("TikTok renderer marker not found")
-          s = s.replace(old_tiktok, new_tiktok)
+          # Add support for both TikTok response formats without relying on indentation.
+          video_line = 'payload["video"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Video ${i+1}", el.asString()) }'
+          audio_line = 'payload["audio"]?.asArray()?.forEachIndexed { i, el -> RenderRow("Audio ${i+1}", el.asString()) }'
+          if video_line not in s or audio_line not in s:
+              raise SystemExit("TikTok video/audio renderer lines not found")
+          s = s.replace(video_line, 'RenderRow("Video (HD)", payload["hdplay"]?.asString())\n            RenderRow("Audio", payload["music"]?.asString())\n            ' + video_line, 1)
           # Keep YouTube's search-result follow-up on the documented API route too.
           s = s.replace('result = api.raw("youtube", ytUrl)', 'result = api.raw("api/downloader/youtube", ytUrl)')
           p.write_text(s)
