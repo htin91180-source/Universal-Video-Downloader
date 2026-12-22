@@ -31,6 +31,25 @@ jobs:
         run: |
           sed -i 's/<string name="app_name">btch-dl<\/string>/<string name="app_name">Universal Video Downloader<\/string>/' app/src/main/res/values/strings.xml
 
+      - name: Fix TikTok and YouTube API routes
+        working-directory: android-project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/kotlin/com/btch/dls/ui/MainScreen.kt")
+          s = p.read_text()
+          old = "result = api.raw(selectedPlatform, targetUrl)"
+          new = """val apiEndpoint = when (selectedPlatform) {
+                                                  "ttdl" -> "api/downloader/ttdl"
+                                                  "youtube" -> "api/downloader/youtube"
+                                                  else -> selectedPlatform
+                                              }
+                                              result = api.raw(apiEndpoint, targetUrl)"""
+          if s.count(old) != 1:
+              raise SystemExit(f"Expected one API call to patch, found {s.count(old)}")
+          p.write_text(s.replace(old, new))
+          PY
+
       - name: Build APK
         working-directory: android-project
         run: |
