@@ -26,6 +26,46 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/hostinger-bot/btch-dl.git android-project
 
+      - name: Add TikTok and YouTube response diagnostics
+        working-directory: android-project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/kotlin/com/btch/dls/ui/MainScreen.kt")
+          s = p.read_text()
+          old = '''                result?.let { rawJson ->
+                    val element = try { json.parseToJsonElement(rawJson) } catch (_: Exception) { null }
+                    when (element) {
+'''
+          new = '''                result?.let { rawJson ->
+                    val element = try { json.parseToJsonElement(rawJson) } catch (_: Exception) { null }
+                    if (selectedPlatform == "ttdl" || selectedPlatform == "youtube") {
+                        item(key = "diagnostic_raw_response") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text("Server response (diagnostic)", style = MaterialTheme.typography.titleSmall)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(rawJson, style = MaterialTheme.typography.bodySmall)
+                                    Spacer(Modifier.height(8.dp))
+                                    OutlinedButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Server response", rawJson))
+                                        scope.launch { snackbarHostState.showSnackbar("Response copied") }
+                                    }) { Text("Copy response") }
+                                }
+                            }
+                        }
+                    }
+                    when (element) {
+'''
+          if old not in s:
+              raise SystemExit("Could not find result section marker; no source changed")
+          p.write_text(s.replace(old, new, 1))
+          PY
+
       - name: Set app display name
         working-directory: android-project
         run: |
