@@ -126,6 +126,11 @@ jobs:
                                       val savedPath = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                           YoutubeDL.getInstance().init(context.applicationContext)
                                           com.yausername.ffmpeg.FFmpeg.getInstance().init(context.applicationContext)
+                                          try {
+                                              YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+                                          } catch (e: Exception) {
+                                              throw IllegalStateException("yt-dlp update failed: " + (e.message ?: "network error"), e)
+                                          }
                                           val root = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "youtube")
                                           if (!root.exists()) root.mkdirs()
                                           val taskDir = File(root, "job_" + System.currentTimeMillis())
