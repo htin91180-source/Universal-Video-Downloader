@@ -49,7 +49,7 @@ class MainActivity : Activity() {
         urlInput = EditText(this).apply {
             hint = "https://example.com/video.mp4"
             textSize = 16f
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             setPadding(dp(14), dp(12), dp(14), dp(12))
