@@ -68,6 +68,7 @@ jobs:
 
           p = Path("app/build.gradle.kts")
           s = p.read_text()
+          s = s.replace('dependencies {', 'dependencies {\n    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")\n    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")')
           # Keep only the 64-bit ARM runtime used by modern Android phones.
           s = s.replace('versionName = "1.2.1"', 'versionName = "1.2.1"\n        ndk {\n            abiFilters += listOf("arm64-v8a")\n        }')
           p.write_text(s)
@@ -125,9 +126,9 @@ jobs:
                                           request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
                                           request.addOption("--merge-output-format", "mp4")
                                           request.addOption("-o", File(taskDir, "%(title).120B.%(ext)s").absolutePath)
-                                          YoutubeDL.getInstance().execute(request, "youtube_" + taskDir.name) { pct, _, line ->
+                                          YoutubeDL.getInstance().execute(request) { pct, eta ->
                                               progress = (pct / 100f).coerceIn(0f, 1f)
-                                              status = line.take(140)
+                                              status = "Downloading... ETA " + eta + " sec"
                                           }
                                           taskDir.listFiles()?.filter { it.isFile && it.length() > 0L }
                                               ?.maxByOrNull { it.lastModified() }
