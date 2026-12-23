@@ -109,7 +109,7 @@ jobs:
                   shape = RoundedCornerShape(12.dp)
               ) {
                   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                      Text("YouTube video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                      Text("Video download", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                       Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                       Text(status, style = MaterialTheme.typography.bodySmall)
                       if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -131,7 +131,7 @@ jobs:
                                           } catch (e: Exception) {
                                               android.util.Log.w("VideoDownloader", "yt-dlp update unavailable; continuing with installed version", e)
                                           }
-                                          val root = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "youtube")
+                                          val root = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "yt-dlp")
                                           if (!root.exists()) root.mkdirs()
                                           val taskDir = File(root, "job_" + System.currentTimeMillis())
                                           if (!taskDir.mkdirs()) throw IllegalStateException("Cannot create download folder")
@@ -216,7 +216,7 @@ jobs:
           s = s.replace('                                            result = null\n                                            error = null', '                                            result = null\n                                            error = null\n                                            directYoutubeUrl = null')
           s = s.replace('onClick = { url = ""; result = null; error = null }', 'onClick = { url = ""; result = null; error = null; directYoutubeUrl = null }')
           needle = '                                            result = api.raw(selectedPlatform, targetUrl)'
-          replacement = '''                                            if (selectedPlatform == "youtube") {
+          replacement = '''                                            if (selectedPlatform == "youtube" || targetUrl.contains("myasiantv.co.in", ignoreCase = true)) {
                                                   directYoutubeUrl = targetUrl
                                                   return@launch
                                               }
