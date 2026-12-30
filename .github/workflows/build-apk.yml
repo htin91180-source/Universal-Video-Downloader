@@ -108,7 +108,7 @@ jobs:
 
           p = Path("app/src/main/kotlin/com/btch/dls/ui/MainScreen.kt")
           s = p.read_text()
-          s = s.replace('    val api = remember { BtchDownloader() }\n    val backupApi = remember { BtchDownloader(io.btch.downloader.BtchConfig(baseUrl = "https://backend3.tioo.eu.org")) }', '    val api = remember { BtchDownloader() }\n    val backupApi = remember { BtchDownloader.backup() }')
+          s = s.replace('    val api = remember { BtchDownloader() }', '    val api = remember { BtchDownloader() }\n    val backupApi = remember { BtchDownloader.backup() }')
           s = s.replace('import android.content.ClipboardManager', 'import android.content.ClipboardManager\nimport android.content.ContentValues\nimport android.provider.MediaStore\nimport java.io.File\nimport java.io.FileInputStream\nimport com.yausername.youtubedl_android.YoutubeDL\nimport com.yausername.youtubedl_android.YoutubeDLRequest')
           # Direct YouTube download card: download on-device, then publish into public Downloads.
           anchor = '@Composable\nprivate fun ContentField('
