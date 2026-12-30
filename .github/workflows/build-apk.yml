@@ -89,9 +89,26 @@ jobs:
           s = s.replace('        setContent {', '        try {\n            YoutubeDL.getInstance().init(applicationContext)\n            FFmpeg.getInstance().init(applicationContext)\n        } catch (e: Exception) {\n            android.util.Log.e("VideoDownloader", "yt-dlp initialization failed", e)\n        }\n        setContent {')
           p.write_text(s)
 
+          # Expose a backup client factory from the library module so the app
+          # does not need Ktor implementation types on its compile classpath.
+          p = Path("lib/src/main/kotlin/io/btch/downloader/BtchDownloader.kt")
+          s = p.read_text()
+          class_anchor = "public class BtchDownloader(\n    private val config: BtchConfig = BtchConfig(),\n) : AutoCloseable {"
+          factory = class_anchor + """
+          
+              public companion object {
+                  public fun backup(): BtchDownloader =
+                      BtchDownloader(BtchConfig(baseUrl = "https://backend3.tioo.eu.org"))
+              }
+          """
+          if class_anchor not in s:
+              raise SystemExit("BtchDownloader class declaration not found")
+          s = s.replace(class_anchor, factory, 1)
+          p.write_text(s)
+
           p = Path("app/src/main/kotlin/com/btch/dls/ui/MainScreen.kt")
           s = p.read_text()
-          s = s.replace('    val api = remember { BtchDownloader() }', '    val api = remember { BtchDownloader() }\n    val backupApi = remember { BtchDownloader(io.btch.downloader.BtchConfig(baseUrl = "https://backend3.tioo.eu.org")) }')
+          s = s.replace('    val api = remember { BtchDownloader() }\n    val backupApi = remember { BtchDownloader(io.btch.downloader.BtchConfig(baseUrl = "https://backend3.tioo.eu.org")) }', '    val api = remember { BtchDownloader() }\n    val backupApi = remember { BtchDownloader.backup() }')
           s = s.replace('import android.content.ClipboardManager', 'import android.content.ClipboardManager\nimport android.content.ContentValues\nimport android.provider.MediaStore\nimport java.io.File\nimport java.io.FileInputStream\nimport com.yausername.youtubedl_android.YoutubeDL\nimport com.yausername.youtubedl_android.YoutubeDLRequest')
           # Direct YouTube download card: download on-device, then publish into public Downloads.
           anchor = '@Composable\nprivate fun ContentField('
