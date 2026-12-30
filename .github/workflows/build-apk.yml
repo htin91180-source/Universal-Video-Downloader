@@ -91,6 +91,7 @@ jobs:
 
           p = Path("app/src/main/kotlin/com/btch/dls/ui/MainScreen.kt")
           s = p.read_text()
+          s = s.replace('    val api = remember { BtchDownloader() }', '    val api = remember { BtchDownloader() }\n    val backupApi = remember { BtchDownloader(io.btch.downloader.BtchConfig(baseUrl = "https://backend3.tioo.eu.org")) }')
           s = s.replace('import android.content.ClipboardManager', 'import android.content.ClipboardManager\nimport android.content.ContentValues\nimport android.provider.MediaStore\nimport java.io.File\nimport java.io.FileInputStream\nimport com.yausername.youtubedl_android.YoutubeDL\nimport com.yausername.youtubedl_android.YoutubeDLRequest')
           # Direct YouTube download card: download on-device, then publish into public Downloads.
           anchor = '@Composable\nprivate fun ContentField('
@@ -224,7 +225,19 @@ jobs:
                                                   "ttdl" -> "api/downloader/tiktok"
                                                   else -> selectedPlatform
                                               }
-                                              result = api.raw(apiEndpoint, targetUrl)'''
+                                              try {
+                                                  result = api.raw(apiEndpoint, targetUrl)
+                                              } catch (primaryError: Exception) {
+                                                  android.util.Log.w("VideoDownloader", "Primary downloader server failed; trying backup", primaryError)
+                                                  try {
+                                                      result = backupApi.raw(apiEndpoint, targetUrl)
+                                                  } catch (backupError: Exception) {
+                                                      throw IllegalStateException(
+                                                          "Primary server failed: ${primaryError.message}; Backup server failed: ${backupError.message}",
+                                                          backupError
+                                                      )
+                                                  }
+                                              }'''
           if s.count(needle) != 1:
               raise SystemExit(f"Expected one main API call, found {s.count(needle)}")
           s = s.replace(needle, replacement, 1)
